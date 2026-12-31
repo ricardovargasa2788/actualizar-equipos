@@ -193,7 +193,7 @@ try { $fuentes = @(& (Join-Path $PSScriptRoot 'Revisar-Drivers.ps1') -Breve) } c
 Paso '5/6 Microsoft Office'
 $c2r = Join-Path $env:CommonProgramFiles 'microsoft shared\ClickToRun\OfficeC2RClient.exe'
 if (-not (Test-Path -LiteralPath $c2r)) { Write-Host '  No está instalado o usa la versión de la Tienda. Se omite.' }
-elseif ($SoloRevisar) { Write-Host '  Está instalado. Se actualiza al correr sin -SoloRevisar.' }
+elseif ($SoloRevisar) { Write-Host '  Está instalado. Se actualiza con ACTUALIZAR MI PC.' }
 else {
     try {
         Start-Process -FilePath $c2r -ArgumentList '/update user displaylevel=false forceappshutdown=false' -ErrorAction Stop
