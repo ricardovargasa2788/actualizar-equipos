@@ -6,8 +6,9 @@
     (API de Windows Update, Update-MpSignature, winget y el cliente de Office).
     Uso: doble clic en "ACTUALIZAR MI PC.bat", que pide permisos de administrador.
     -SoloRevisar : muestra qué falta, sin instalar nada.
+    -Automatico  : lo usa la tarea semanal. No pregunta nada y nunca reinicia.
 #>
-param([switch]$SoloRevisar)
+param([switch]$SoloRevisar, [switch]$Automatico)
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
@@ -23,14 +24,17 @@ $esAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
            ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $esAdmin) {
     Write-Host 'Este programa necesita permisos de administrador. Ciérrelo y use "ACTUALIZAR MI PC.bat".' -ForegroundColor Red
-    Read-Host 'Presione ENTER para salir' | Out-Null
+    if (-not $Automatico) { Read-Host 'Presione ENTER para salir' | Out-Null }
     exit 1
 }
 
-# ---------- Registro en el Escritorio ----------
-$carpetaLog = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Registro actualizaciones'
+# ---------- Registro: en el Escritorio o, si corre solo, junto al programa ----------
+$carpetaLog = $(if ($Automatico) { Join-Path $PSScriptRoot 'registros' } else { Join-Path ([Environment]::GetFolderPath('Desktop')) 'Registro actualizaciones' })
 New-Item -ItemType Directory -Path $carpetaLog -Force | Out-Null
 $log = Join-Path $carpetaLog ('Actualizacion_{0}.txt' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+if ($Automatico) {   # guarda los últimos 12
+    Get-ChildItem -LiteralPath $carpetaLog -Filter 'Actualizacion_*.txt' | Sort-Object Name -Descending | Select-Object -Skip 11 | Remove-Item -Force
+}
 Start-Transcript -Path $log -Force | Out-Null
 
 Write-Host ''
@@ -149,6 +153,24 @@ else {
     else { Aviso "winget terminó con código ${LASTEXITCODE}. Algún programa no se pudo actualizar; vea el registro." }
 }
 
+# ---------- Juegos de Xbox y Microsoft Store (opcional, solo en la tarea semanal) ----------
+if ($Automatico) {
+    $opciones = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'opciones.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($opciones.Juegos) {
+        Paso 'Opcional: Xbox y Microsoft Store'
+        try {
+            $libre = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'" -ErrorAction Stop).FreeSpace
+            if ($libre -lt $opciones.MinimoGB * 1GB) { Aviso "Quedan menos de $($opciones.MinimoGB) GB en ${env:SystemDrive}. No se buscaron juegos." }
+            else {
+                $res = Get-CimInstance -Namespace 'root\cimv2\mdm\dmmap' -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01' -ErrorAction Stop |
+                    Invoke-CimMethod -MethodName UpdateScanMethod -ErrorAction Stop
+                if ($res.ReturnValue -eq 0) { Ok 'Microsoft Store: búsqueda iniciada. Descarga en segundo plano.' }
+                else { Aviso "Microsoft Store respondió con código $($res.ReturnValue)." }
+            }
+        } catch { Aviso "No se pudo pedir la búsqueda a Microsoft Store: $($_.Exception.Message)" }
+    }
+}
+
 # ---------- Resumen ----------
 try { [Win32.Power]::SetThreadExecutionState([uint32]2147483648) | Out-Null } catch { }
 if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $requiereReinicio = $true }
@@ -160,6 +182,14 @@ foreach ($linea in $resumen) {
 }
 Write-Host "`nRegistro: $log"
 Stop-Transcript | Out-Null
+
+if ($Automatico) {
+    # El aviso y las tiendas de juegos van en otra tarea, sin permisos de administrador.
+    @{ Reiniciar = $requiereReinicio; Errores = @($resumen | Where-Object { $_.StartsWith('[ERROR]') }).Count; Registro = $log } |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'estado.json') -Encoding UTF8
+    Start-ScheduledTask -TaskName 'Actualizar equipo - avisos y juegos'
+    exit 0
+}
 
 if ($requiereReinicio) {
     Write-Host "`nLA COMPUTADORA NECESITA REINICIARSE para terminar." -ForegroundColor Yellow

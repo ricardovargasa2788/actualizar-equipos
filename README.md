@@ -10,7 +10,8 @@ La mayoría de los ataques comunes aprovechan fallas que ya tienen solución. In
 | Antivirus incluido | Actualiza definiciones | Actualiza XProtect |
 | Office | Sí | Sí |
 | Otros programas | Con winget | Solo App Store y Homebrew |
-| Automático cada mes | No, se abre a mano | Sí, opcional |
+| Automático | Cada semana, opcional | Cada mes, opcional |
+| Juegos | Opcional: Steam, Epic, Battle.net y Xbox | No |
 
 ## Windows
 
@@ -22,6 +23,33 @@ La mayoría de los ataques comunes aprovechan fallas que ya tienen solución. In
 6. Si pide reiniciar, reinicie y repita hasta que diga **Windows está al día**.
 
 Windows puede mostrar un aviso porque el archivo viene de internet. Es normal, pero **revise siempre lo que descarga antes de abrirlo**.
+
+### Que se actualice sola cada semana
+
+1. Doble clic en **ACTIVAR CADA SEMANA.bat** y responda **Sí** al permiso.
+2. Elija el día y la hora. Con **ENTER** queda el domingo a las 10 de la mañana.
+3. Diga si quiere incluir juegos.
+
+Qué hace:
+
+- **Nunca reinicia sola.** Le avisa si hace falta.
+- Corre con la sesión iniciada, internet y el cargador conectado. Si la PC estaba apagada, lo hace al volver a entrar.
+- Guarda los últimos 12 registros en `C:\Program Files\ActualizarEquipos\registros`.
+
+Para quitarlo: **QUITAR CADA SEMANA.bat**. Si descarga una versión nueva de este programa, active la tarea otra vez.
+
+### Juegos
+
+Viene apagado. Si lo activa, la tarea abre las tiendas que tenga instaladas para que actualicen por su cuenta. **No garantiza que todos los juegos queden al día.** Las tiendas quedan abiertas.
+
+| Tienda | Qué revisar una vez |
+| --- | --- |
+| Steam | **Parámetros** → **Descargas**. Puede dejar para después los juegos que casi no usa |
+| Epic | **Biblioteca** → tres puntos del juego → **Administrar** → actualización automática |
+| Battle.net | En los ajustes, que las actualizaciones automáticas estén activadas |
+| Xbox y Microsoft Store | Las actualizaciones automáticas de Microsoft Store. Falta confirmar que incluya los juegos de Xbox |
+
+Los juegos pueden descargar muchos GB. Si queda menos de 50 GB en un disco donde hay juegos de esa tienda, no la abre y le avisa. EA y Ubisoft no están incluidos.
 
 ## Mac
 
@@ -45,6 +73,7 @@ En Mac, el programa también **activa** el firewall y las actualizaciones autom�
 
 - **La versión de Mac no se ha probado en un equipo real.** Solo se revisó la sintaxis.
 - **Esta versión de Windows tampoco.** Se simplificó a partir de la original.
+- **La tarea semanal y los juegos se probaron con un Windows imitado** (`pruebas/`), no en una PC real.
 - winget puede cerrar un programa abierto para actualizarlo.
 - Algunas aplicaciones, como las de Microsoft Store, se actualizan por su cuenta.
 
