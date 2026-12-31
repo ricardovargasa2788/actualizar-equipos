@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 # La tarea corre como administrador. Por eso usa una copia en Archivos de programa:
 # ahí otro programa no puede cambiarla sin permiso.
 $Destino = Join-Path $env:ProgramFiles 'ActualizarEquipos'
+$Menu    = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Actualizar equipos'      # en el menú Inicio
 $Tarea   = 'Actualizar equipo cada semana'
 $Avisos  = 'Actualizar equipo - avisos y juegos'
 $Dias    = [ordered]@{ lunes = 'Monday'; martes = 'Tuesday'; miercoles = 'Wednesday'; jueves = 'Thursday'; viernes = 'Friday'; sabado = 'Saturday'; domingo = 'Sunday' }
@@ -87,6 +88,7 @@ try {
     $apagadas = @(); if (Test-Path -LiteralPath $op) { try { $apagadas = @((Get-Content -LiteralPath $op -Raw -Encoding UTF8 | ConvertFrom-Json).Desactivadas | Where-Object { $_ }) } catch { } }
     if ($Quitar) {
         Quitar-Tareas
+        if (Test-Path -LiteralPath $Menu) { Remove-Item -LiteralPath $Menu -Recurse -Force }
         if (Test-Path -LiteralPath $Destino) { Remove-Item -LiteralPath $Destino -Recurse -Force }
         $nota = $(if ($apagadas.Count) { "`nEstas tareas siguen desactivadas. Si las quiere de vuelta, actívelas en el Programador de tareas:`n  " + ($apagadas -join "`n  ") })
         Salir "Listo. La PC ya no se actualiza sola con este programa.$nota" 'Green' 0
@@ -125,7 +127,18 @@ try {
 
     Quitar-Tareas
     $null = New-Item -ItemType Directory -Path $Destino -Force
-    foreach ($f in 'Actualizar-PC.ps1', 'Soporte-Windows.ps1', 'Revisar-Drivers.ps1', 'Avisos-y-Juegos.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $Destino -Force }
+    # Copia todo, también los .bat: así se puede borrar la carpeta de Descargas.
+    $bat = [ordered]@{ 'ACTUALIZAR MI PC.bat' = 'Actualizar ahora'; 'SOLO REVISAR.bat' = 'Solo revisar'; 'REVISAR DRIVERS.bat' = 'Revisar drivers'; 'ACTIVAR CADA SEMANA.bat' = 'Cambiar día u hora'; 'QUITAR CADA SEMANA.bat' = 'Quitar' }
+    if ($PSScriptRoot -ne $Destino) {
+        foreach ($f in @('Actualizar-PC.ps1', 'Soporte-Windows.ps1', 'Revisar-Drivers.ps1', 'Avisos-y-Juegos.ps1', 'Programar-Actualizaciones.ps1') + @($bat.Keys)) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $Destino -Force
+        }
+    }
+    try {
+        $null = New-Item -ItemType Directory -Path $Menu -Force
+        $wsh = New-Object -ComObject WScript.Shell
+        foreach ($f in $bat.Keys) { $l = $wsh.CreateShortcut((Join-Path $Menu "$($bat[$f]).lnk")); $l.TargetPath = Join-Path $Destino $f; $l.Save() }
+    } catch { Write-Host "No se pudieron crear los accesos del menú Inicio: $($_.Exception.Message)" -ForegroundColor Yellow }
     @{ Juegos = $juegos; MinimoGB = 50; Desactivadas = $apagadas } | ConvertTo-Json | Set-Content -LiteralPath $op -Encoding UTF8
 
     $ps   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -150,7 +163,7 @@ try {
         Write-Host 'Trabaja en segundo plano y puede tardar hasta una hora. No apague la PC.'
     }
     $texto = $(if ($juegos) { 'con juegos' } else { 'sin juegos' })
-    Salir "Listo: cada $dia a las $([int]$h):00, $texto. Si la PC está apagada, lo hace al volver a entrar.`nRegistros: $(Join-Path $Destino 'registros')" 'Green' 0
+    Salir "Listo: cada $dia a las $([int]$h):00, $texto. Si la PC está apagada, lo hace al volver a entrar.`nYa puede borrar lo que descargó: todo quedó en $Destino`nÁbralo desde Inicio > Actualizar equipos.`nRegistros: $(Join-Path $Destino 'registros')" 'Green' 0
 } catch {
     Salir "No se pudo completar: $($_.Exception.Message)" 'Red' 1
 }

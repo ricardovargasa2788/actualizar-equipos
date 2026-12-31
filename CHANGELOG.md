@@ -5,6 +5,7 @@
 ### Nuevo
 - Al activar la tarea semanal, busca otras tareas programadas que actualicen o cambien ajustes de Windows. Pregunta por cada una si la deja, la desactiva o la elimina.
 - Antes de eliminar una tarea guarda una copia. Si no puede guardarla, no la elimina.
+- Al activarla, copia todo a `C:\Program Files\ActualizarEquipos` y crea accesos en el menú Inicio. Se puede borrar lo descargado.
 - Al quitar la tarea semanal, recuerda cuáles quedaron desactivadas.
 
 ### Pruebas

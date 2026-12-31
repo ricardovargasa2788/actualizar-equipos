@@ -9,7 +9,7 @@ function Comprobar($que, $bien) { if ($bien) { "ok     $que" } else { $global:Fa
 $env:ProgramFiles = Join-Path $tmp 'pf'; ${env:ProgramFiles(x86)} = 'C:\x86'; $env:ProgramData = Join-Path $tmp 'pd'
 $env:SystemRoot = 'C:\Windows'; $env:CommonProgramFiles = Join-Path $tmp 'cpf'; $env:SystemDrive = 'C:'; $env:USERDOMAIN = 'PC'; $env:USERNAME = 'ana'
 $global:W = $null
-function Nuevo { $global:W = @{ Resp = [Collections.Queue]::new(); Tareas = @{}; Inicios = @(); Abiertos = @(); Popup = $null; Dueno = 'ana'; Libre = 500GB; Corriendo = @(); Hay = @(); Vdf = ''; Wmi = 0; Reinicio = $false; Llamo = @(); Otras = @(); Cambio = @(); SinCopia = $false } }
+function Nuevo { $global:W = @{ Resp = [Collections.Queue]::new(); Tareas = @{}; Inicios = @(); Abiertos = @(); Popup = $null; Dueno = 'ana'; Libre = 500GB; Corriendo = @(); Hay = @(); Vdf = ''; Wmi = 0; Reinicio = $false; Llamo = @(); Otras = @(); Cambio = @(); SinCopia = $false; Accesos = @() } }
 
 # --- Windows imitado ---
 function Read-Host($t) { if ($W.Resp.Count) { $W.Resp.Dequeue() } else { '' } }
@@ -47,7 +47,7 @@ function Join-Path { param([Parameter(Position = 0)]$Path, [Parameter(Position =
 function New-Object { param($ComObject, [Parameter(Position = 0)]$T, [Parameter(Position = 1)]$A)
     if ($T -eq 'byte[]') { return , ([byte[]]::new([int]$A[0])) }
     $o = [pscustomobject]@{ Tipo = $ComObject }
-    if ($ComObject -eq 'WScript.Shell') { $o | Add-Member ScriptMethod Popup { param($t) $W.Popup = $t } ; return $o }
+    if ($ComObject -eq 'WScript.Shell') { $o | Add-Member ScriptMethod Popup { param($t) $W.Popup = $t } ; $o | Add-Member ScriptMethod CreateShortcut { param($r) $W.Accesos += $r; $x = [pscustomobject]@{ TargetPath = '' }; $x | Add-Member ScriptMethod Save { }; $x }; return $o }
     throw 'Windows Update imitado' }
 
 $prog = Join-Path $win 'Programar-Actualizaciones.ps1'; $pc = 'Actualizar equipo cada semana'; $av = 'Actualizar equipo - avisos y juegos'
@@ -58,6 +58,11 @@ try {
     Comprobar 'ENTER a todo: domingo a las 10, sin juegos' ($t.T.Dia -eq 'Sunday' -and $t.T.Hora.Hour -eq 10 -and -not (Get-Content (Join-Path $dest 'opciones.json') | ConvertFrom-Json).Juegos)
     Comprobar 'La que actualiza va como administrador; la de tiendas, no' ($t.P.Nivel -eq 'Highest' -and $W.Tareas[$av].P.Nivel -eq 'Limited')
     Comprobar 'Corre la copia protegida, en modo automático' ($t.A.Arg -like "*$dest*Actualizar-PC.ps1*-Automatico" -and $t.S.Tarde)
+    $faltan = @(Get-ChildItem $win -File | Where-Object { -not (Test-Path (Join-Path $dest $_.Name)) }).Name
+    Comprobar "Copia todos los archivos ($($faltan -join ', '))" (-not $faltan)
+    Comprobar 'Deja 5 accesos en el menú Inicio' ($W.Accesos.Count -eq 5)
+    Nuevo; & (Join-Path $dest 'Programar-Actualizaciones.ps1') 6>$null
+    Comprobar 'Se puede repetir desde la copia, sin Descargas' ($W.Tareas[$pc] -and (Test-Path (Join-Path $dest 'Actualizar-PC.ps1')))
     Comprobar 'No arranca sin pedirlo' (-not $W.Inicios)
     Nuevo; 'lunas', 'Miércoles', '30', '22', 's', 's' | ForEach-Object { $W.Resp.Enqueue($_) }; & $prog 6>$null
     Comprobar 'Repite si el día o la hora no valen; acepta tildes' ($W.Tareas[$pc].T.Dia -eq 'Wednesday' -and $W.Tareas[$pc].T.Hora.Hour -eq 22)

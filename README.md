@@ -97,6 +97,8 @@ Qué hace:
 - Corre con la sesión iniciada, internet y el cargador conectado. Si la PC estaba apagada, lo hace al volver a entrar.
 - Guarda los últimos 12 registros en `C:\Program Files\ActualizarEquipos\registros`.
 
+**Después puede borrar lo que descargó.** Todo queda en `C:\Program Files\ActualizarEquipos`, con accesos en **Inicio** → **Actualizar equipos** para actualizar ahora, revisar, cambiar la hora o quitarlo. Esa carpeta está protegida porque la tarea corre como administrador: en otra, como `C:\Tools`, cualquier programa podría cambiar los archivos.
+
 Para quitarlo: **QUITAR CADA SEMANA.bat**. Si descarga una versión nueva de este programa, active la tarea otra vez.
 
 ### Juegos
