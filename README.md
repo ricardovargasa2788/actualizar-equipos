@@ -34,7 +34,7 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 
 ## Windows
 
-1. Descargue la **[última versión](https://github.com/ricardovargasa2788/actualizar-equipos/releases/latest/download/actualizar-equipos.zip)**. Haga clic derecho en el archivo → **Extraer todo**.
+1. Descargue la **[última versión](https://github.com/ricardovargasa2788/actualizar-equipos/archive/refs/heads/main.zip)**. Haga clic derecho en el archivo → **Extraer todo**.
 2. Guarde su trabajo, cierre los programas y conecte el cargador.
 3. En la carpeta `windows`, abra **SOLO REVISAR.bat** para ver qué falta sin instalar nada.
 4. Abra **ACTUALIZAR MI PC.bat** y responda **Sí** al permiso.
@@ -106,7 +106,7 @@ Los juegos pueden descargar muchos GB. Si queda menos de 50 GB en un disco donde
 
 ## Mac
 
-1. Descargue la **[última versión](https://github.com/ricardovargasa2788/actualizar-equipos/releases/latest/download/actualizar-equipos.zip)** y ábralo con doble clic.
+1. Descargue la **[última versión](https://github.com/ricardovargasa2788/actualizar-equipos/archive/refs/heads/main.zip)** y ábralo con doble clic.
 2. Abra **Terminal**, escriba `bash` y un espacio.
 3. Arrastre el archivo `mac/actualizar-mac.sh` a la ventana y presione **Enter**.
 4. Escriba la contraseña de su Mac. No se ve mientras la escribe.
