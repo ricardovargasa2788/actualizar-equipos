@@ -1,0 +1,173 @@
+﻿#Requires -Version 5.1
+<#
+    Actualizar-PC.ps1
+    Actualiza Windows, el antivirus incluido, Office y las aplicaciones instaladas.
+    No usa módulos de terceros: solo componentes de Windows
+    (API de Windows Update, Update-MpSignature, winget y el cliente de Office).
+    Uso: doble clic en "ACTUALIZAR MI PC.bat", que pide permisos de administrador.
+    -SoloRevisar : muestra qué falta, sin instalar nada.
+#>
+param([switch]$SoloRevisar)
+
+$ErrorActionPreference = 'Continue'
+$ProgressPreference    = 'SilentlyContinue'
+
+$resumen = [System.Collections.Generic.List[string]]::new()
+function Paso($texto)  { Write-Host "`n=== $texto ===" -ForegroundColor Cyan }
+function Ok($texto)    { Write-Host "  [OK] $texto" -ForegroundColor Green;   $resumen.Add("[OK]     $texto") }
+function Aviso($texto) { Write-Host "  [AVISO] $texto" -ForegroundColor Yellow; $resumen.Add("[AVISO]  $texto") }
+function Falla($texto) { Write-Host "  [ERROR] $texto" -ForegroundColor Red;   $resumen.Add("[ERROR]  $texto") }
+
+# ---------- Verificar administrador ----------
+$esAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+           ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $esAdmin) {
+    Write-Host 'Este programa necesita permisos de administrador. Ciérrelo y use "ACTUALIZAR MI PC.bat".' -ForegroundColor Red
+    Read-Host 'Presione ENTER para salir' | Out-Null
+    exit 1
+}
+
+# ---------- Registro en el Escritorio ----------
+$carpetaLog = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Registro actualizaciones'
+New-Item -ItemType Directory -Path $carpetaLog -Force | Out-Null
+$log = Join-Path $carpetaLog ('Actualizacion_{0}.txt' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+Start-Transcript -Path $log -Force | Out-Null
+
+Write-Host ''
+Write-Host '==========================================================' -ForegroundColor White
+if ($SoloRevisar) { Write-Host '   REVISANDO SU COMPUTADORA (no se instala nada)' -ForegroundColor White }
+else {
+    Write-Host '   ACTUALIZANDO SU COMPUTADORA - NO LA APAGUE' -ForegroundColor White
+    Write-Host '   Puede tardar entre 10 minutos y 1 hora.' -ForegroundColor White
+}
+Write-Host '==========================================================' -ForegroundColor White
+
+# Evitar que la PC se suspenda mientras corre
+try {
+    Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);' -ErrorAction Stop
+    [Win32.Power]::SetThreadExecutionState([uint32]2147483649) | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+} catch { }
+
+# ---------- 1. Versión de Windows ----------
+Paso '1/5 Versión de Windows'
+try {
+    $cv     = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $build  = [int]$cv.CurrentBuildNumber
+    $nombre = $(if ($build -ge 22000) { 'Windows 11' } else { 'Windows 10' })
+    Write-Host "  $nombre $($cv.EditionID), versión $($cv.DisplayVersion) (compilación $build.$($cv.UBR))"
+    if ($build -lt 22000) { Aviso 'Windows 10 ya no recibe parches gratis para todos. Revise Configuración > Windows Update.' }
+    else { Ok "$nombre $($cv.DisplayVersion). Confirme que su versión tiene soporte: https://learn.microsoft.com/windows/release-health/" }
+} catch { Falla "No se pudo leer la versión de Windows: $($_.Exception.Message)" }
+
+# ---------- 2. Antivirus ----------
+Paso '2/5 Antivirus'
+try {
+    if (Get-Command Update-MpSignature -ErrorAction SilentlyContinue) {
+        if (-not $SoloRevisar) { Update-MpSignature -ErrorAction Stop }
+        $st = Get-MpComputerStatus -ErrorAction Stop
+        if ($st.RealTimeProtectionEnabled) { Ok "Antivirus de Windows activo. Definiciones: $($st.AntivirusSignatureLastUpdated)." }
+        else { Aviso 'El antivirus de Windows no está activo. Si usa otro, revise que esté al día.' }
+    } else { Aviso 'No se encontró el antivirus de Windows. Si usa otro, actualícelo desde su programa.' }
+} catch { Aviso "No se pudo revisar el antivirus de Windows (es normal si usa otro): $($_.Exception.Message)" }
+
+# ---------- 3. Windows Update ----------
+Paso '3/5 Actualizaciones de Windows (lo más largo)'
+$requiereReinicio = $false
+try {
+    $muId = '7971f918-a847-4430-9279-4a52d1efe18d'    # Microsoft Update: también otros productos de Microsoft
+    if (-not $SoloRevisar) {
+        $sm = New-Object -ComObject Microsoft.Update.ServiceManager
+        try { $sm.AddService2($muId, 7, '') | Out-Null } catch { }
+    }
+    $sesion = New-Object -ComObject Microsoft.Update.Session
+    $sesion.ClientApplicationID = 'ActualizarPC'
+
+    for ($ronda = 1; $ronda -le 3; $ronda++) {
+        Write-Host "  Ronda ${ronda}: buscando..."
+        $buscador = $sesion.CreateUpdateSearcher()
+        $filtro   = "IsInstalled=0 and IsHidden=0 and Type='Software'"
+        try {
+            $buscador.ServerSelection = 3; $buscador.ServiceID = $muId
+            $resultado = $buscador.Search($filtro)
+        } catch {
+            $buscador = $sesion.CreateUpdateSearcher()     # si Microsoft Update falla, solo Windows Update
+            $resultado = $buscador.Search($filtro)
+        }
+
+        $pendientes = New-Object -ComObject Microsoft.Update.UpdateColl
+        foreach ($u in $resultado.Updates) {
+            if ($u.BrowseOnly) { continue }                # omite las vistas previas opcionales
+            Write-Host "    - $($u.Title)"
+            if (-not $SoloRevisar -and -not $u.EulaAccepted) { $u.AcceptEula() }
+            [void]$pendientes.Add($u)
+        }
+        if ($pendientes.Count -eq 0) { Ok 'Windows está al día.'; break }
+        if ($SoloRevisar) { Aviso "Faltan $($pendientes.Count) actualización(es) de Windows."; break }
+
+        Write-Host "  Descargando $($pendientes.Count)..."
+        $descarga = $sesion.CreateUpdateDownloader()
+        $descarga.Updates = $pendientes
+        [void]$descarga.Download()
+
+        $listas = New-Object -ComObject Microsoft.Update.UpdateColl
+        foreach ($u in $pendientes) { if ($u.IsDownloaded) { [void]$listas.Add($u) } }
+        if ($listas.Count -eq 0) { Falla 'No se pudo descargar ninguna actualización. Revise su internet.'; break }
+
+        Write-Host "  Instalando $($listas.Count)..."
+        $instalador = $sesion.CreateUpdateInstaller()
+        $instalador.Updates = $listas
+        $res = $instalador.Install()
+        for ($i = 0; $i -lt $listas.Count; $i++) {
+            $codigo = $res.GetUpdateResult($i).ResultCode   # 2 = bien, 3 = con avisos, 4 = falló, 5 = cancelada
+            $titulo = $listas.Item($i).Title
+            if ($codigo -eq 2 -or $codigo -eq 3) { Ok "Instalada: $titulo" } else { Falla "Falló: $titulo (código $codigo)" }
+        }
+        if ($res.RebootRequired) { $requiereReinicio = $true; break }
+    }
+} catch { Falla "Windows Update falló: $($_.Exception.Message). Use Configuración > Windows Update." }
+
+# ---------- 4. Office ----------
+Paso '4/5 Microsoft Office'
+$c2r = Join-Path $env:CommonProgramFiles 'microsoft shared\ClickToRun\OfficeC2RClient.exe'
+if (-not (Test-Path -LiteralPath $c2r)) { Write-Host '  No está instalado o usa la versión de la Tienda. Se omite.' }
+elseif ($SoloRevisar) { Write-Host '  Está instalado. Se actualiza al correr sin -SoloRevisar.' }
+else {
+    try {
+        Start-Process -FilePath $c2r -ArgumentList '/update user displaylevel=false forceappshutdown=false' -ErrorAction Stop
+        Ok 'Office: actualización iniciada. Si tiene Word o Excel abiertos, se aplica al cerrarlos.'
+    } catch { Aviso "No se pudo iniciar la actualización de Office: $($_.Exception.Message)" }
+}
+
+# ---------- 5. Programas ----------
+Paso '5/5 Programas (navegadores, lectores PDF y otros)'
+$cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
+if (-not $cmd) { Aviso 'winget no está instalado. Instale "Instalador de aplicación" desde Microsoft Store.' }
+elseif ($SoloRevisar) { & $cmd.Source upgrade --accept-source-agreements --disable-interactivity }
+else {
+    & $cmd.Source upgrade --all --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+    if ($LASTEXITCODE -eq 0) { Ok 'Programas revisados con winget.' }
+    else { Aviso "winget terminó con código ${LASTEXITCODE}. Algún programa no se pudo actualizar; vea el registro." }
+}
+
+# ---------- Resumen ----------
+try { [Win32.Power]::SetThreadExecutionState([uint32]2147483648) | Out-Null } catch { }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $requiereReinicio = $true }
+
+Write-Host "`n==================== RESUMEN ====================" -ForegroundColor White
+foreach ($linea in $resumen) {
+    $color = $(if ($linea.StartsWith('[OK]')) { 'Green' } elseif ($linea.StartsWith('[AVISO]')) { 'Yellow' } else { 'Red' })
+    Write-Host $linea -ForegroundColor $color
+}
+Write-Host "`nRegistro: $log"
+Stop-Transcript | Out-Null
+
+if ($requiereReinicio) {
+    Write-Host "`nLA COMPUTADORA NECESITA REINICIARSE para terminar." -ForegroundColor Yellow
+    Write-Host 'Después, ejecute este programa otra vez hasta que diga "Windows está al día".' -ForegroundColor Yellow
+    if (-not $SoloRevisar) {
+        $r = Read-Host 'Guarde su trabajo. Escriba S y ENTER para reiniciar ahora, o solo ENTER para hacerlo después'
+        if ($r -match '^[sS]') { Restart-Computer }
+        exit 0
+    }
+}
+Read-Host "`nPresione ENTER para cerrar" | Out-Null
