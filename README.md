@@ -15,6 +15,21 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 | Automático | Cada semana, opcional | Cada mes, opcional |
 | Juegos | Opcional: Steam, Epic, Battle.net y Xbox | No |
 
+## Así se ve
+
+![Animación de la actualización de Windows, paso a paso](imagenes/actualizar.gif)
+
+*Es la salida real del programa con datos inventados.*
+
+## Qué gana
+
+- Un doble clic actualiza Windows, el antivirus, Office y los programas, en vez de buscarlos uno por uno.
+- Al final ve qué se actualizó, qué falló y si falta reiniciar.
+- Puede dejarlo solo, cada semana en Windows o cada mes en Mac.
+- Sirve para ayudar a familiares que no saben de computación.
+
+**Qué esperar:** de 10 minutos a 1 hora. Puede usar la PC mientras tanto, pero guarde su trabajo: puede cerrar algún programa.
+
 ## Windows
 
 1. **Code** → **Download ZIP**. Haga clic derecho en el archivo → **Extraer todo**.
@@ -26,7 +41,13 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 
 Windows puede mostrar un aviso porque el archivo viene de internet. Es normal, pero **revise siempre lo que descarga antes de abrirlo**.
 
+Con **SOLO REVISAR.bat** se ve así:
+
+![Revisión sin instalar nada](imagenes/solo-revisar.png)
+
 ### Que se actualice sola cada semana
+
+![Preguntas al activar la tarea semanal](imagenes/cada-semana.png)
 
 1. Doble clic en **ACTIVAR CADA SEMANA.bat** y responda **Sí** al permiso.
 2. Elija el día y la hora. Con **ENTER** queda el domingo a las 10 de la mañana.
