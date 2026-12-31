@@ -31,7 +31,7 @@ function New-Object { param($ComObject)
 $src = [IO.File]::ReadAllText("$win/Actualizar-PC.ps1")
 $src = [regex]::Replace($src, '(?s)\$esAdmin = .*?\.IsInRole\(.*?\)\r?\n', "`$esAdmin = `$true`r`n")
 $src = [regex]::Replace($src, '(?s)try \{\s+Add-Type.*?\} catch \{ \}', '')
-[IO.File]::WriteAllText("$tmp/Actualizar-PC.ps1", $src); Copy-Item "$win/Revisar-Drivers.ps1" $tmp
+[IO.File]::WriteAllText("$tmp/Actualizar-PC.ps1", $src); Copy-Item "$win/Revisar-Drivers.ps1", "$win/Soporte-Windows.ps1" $tmp
 '{"Juegos":false,"MinimoGB":50}' | Set-Content "$tmp/opciones.json"
 function Correr($p) { (& "$tmp/Actualizar-PC.ps1" @p *>&1 | Out-String -Width 400) }
 
@@ -63,6 +63,13 @@ try {
     }
     foreach ($x in 'System manufacturer', 'To Be Filled By O.E.M.', '') { Equipo $x 'x' 'Gigabyte Technology Co., Ltd.' 'AuthenticAMD' 'x'; Comprobar "PC armada ('$x'): usa la tarjeta madre" ((Fuentes) -eq 'Gigabyte,AMD') }
     Nuevo; $r = & "$tmp/Revisar-Drivers.ps1" *>&1 | Out-String; Comprobar 'Si Windows no entrega los datos, lo dice' ($r -like '*No se pudo leer qué equipo es*' -and -not $W.Abiertos)
+    # Caso real: PC de escritorio con tarjeta madre Gigabyte
+    Equipo 'Gigabyte Technology Co., Ltd.' 'B650M' 'Gigabyte Technology Co., Ltd.' 'AuthenticAMD' 'AMD Radeon RX'
+    $W.Cim.Win32_PnPSignedDriver = @([pscustomobject]@{ DeviceName = 'NordLynx Tunnel'; DeviceClass = 'NET'; DriverProviderName = 'WireGuard LLC'; DriverVersion = '0.10'; DriverDate = $null })
+    $r = & "$tmp/Revisar-Drivers.ps1" *>&1 | Out-String -Width 300
+    Comprobar 'Escritorio: dice tarjeta madre, sin consejo de portátil ni VPN' ($r -like '*Tarjeta madre: Gigabyte*' -and $r -notlike '*portátil*' -and $r -notlike '*NordLynx*')
+    $W.Cim.Win32_ComputerSystem.PCSystemType = 2; $r = & "$tmp/Revisar-Drivers.ps1" *>&1 | Out-String -Width 300
+    Comprobar 'Portátil: da el consejo' ($r -like '*Computadora: Gigabyte*' -and $r -like '*Como es una portátil*')
     Equipo 'HP' 'Pavilion' 'HP' 'x' 'x'
     $W.Cim.Win32_PnPSignedDriver = @([pscustomobject]@{ DeviceName = 'Intel(R) Wi-Fi 6'; DeviceClass = 'NET'; DriverProviderName = 'Intel'; DriverVersion = '22.1'; DriverDate = [datetime]'2024-03-05' }, [pscustomobject]@{ DeviceName = 'WAN Miniport'; DeviceClass = 'NET'; DriverProviderName = 'Microsoft'; DriverVersion = '1'; DriverDate = $null }, [pscustomobject]@{ DeviceName = 'Tailscale Tunnel'; DeviceClass = 'NET'; DriverProviderName = 'WireGuard'; DriverVersion = '1'; DriverDate = $null })
     $W.Cim.Win32_PnPEntity = @([pscustomobject]@{ Name = 'Lector de tarjetas'; ConfigManagerErrorCode = 28 }, [pscustomobject]@{ Name = 'Cámara'; ConfigManagerErrorCode = 22 }, [pscustomobject]@{ Name = 'Bien'; ConfigManagerErrorCode = 0 })

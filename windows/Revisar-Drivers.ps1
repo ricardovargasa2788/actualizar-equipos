@@ -32,8 +32,11 @@ $pc    = Leer Win32_ComputerSystem | Select-Object -First 1
 $placa = Leer Win32_BaseBoard      | Select-Object -First 1
 $bios  = Leer Win32_BIOS           | Select-Object -First 1
 
+$portatil = $pc -and $pc.PCSystemType -eq 2
+
 # En una PC armada por piezas, el "fabricante" es un texto de relleno: manda la tarjeta madre.
-$armada = -not $pc -or "$($pc.Manufacturer)" -match 'O\.E\.M|System manufacturer|Default string|^\s*$'
+$armada = -not $pc -or "$($pc.Manufacturer)" -match 'O\.E\.M|System manufacturer|Default string|^\s*$' -or
+    (-not $portatil -and $placa -and "$($pc.Model)".Trim() -and (Limpio $pc.Model) -eq (Limpio $placa.Product))
 $marca  = Limpio $(if ($armada) { $placa.Manufacturer } else { $pc.Manufacturer })
 $modelo = Limpio $(if ($armada) { $placa.Product } else { $pc.Model })
 if (-not $armada -and $pc.Manufacturer -match 'Lenovo') {      # Lenovo guarda el nombre comercial en otro lugar
@@ -50,7 +53,7 @@ if ($bios) {
 $tipos = @{ DISPLAY = 'Gráficos'; NET = 'Red'; MEDIA = 'Audio'; BLUETOOTH = 'Bluetooth' }
 $drivers = @(Leer Win32_PnPSignedDriver | Where-Object {
         $_.DeviceName -and $_.DeviceClass -and $tipos.ContainsKey("$($_.DeviceClass)".ToUpperInvariant()) -and
-        "$($_.DriverProviderName)" -ne 'Microsoft' -and $_.DeviceName -notmatch 'virtual|vpn|tap-|wireguard|wintun|tailscale|hyper-v'
+        "$($_.DriverProviderName)" -ne 'Microsoft' -and $_.DeviceName -notmatch 'virtual|vpn|tap-|tunnel|nordlynx|wireguard|wintun|tailscale|hyper-v'
     } | Sort-Object DeviceClass, DeviceName -Unique)
 if ($drivers.Count) {
     Write-Host "`n  Drivers instalados:"
@@ -77,7 +80,7 @@ if ($fuentes.Count) {
     Write-Host "`n  Dónde buscar drivers más nuevos, en orden:"
     $i = 0
     foreach ($f in $fuentes) { $i++; Write-Host "    $i. $($f.Nombre)$(if ($f.Programa) { ", con $($f.Programa)" }): $($f.Url)" }
-    Write-Host '  En una portátil, use primero la página de la marca: sus drivers pueden estar adaptados.'
+    if ($portatil) { Write-Host '  Como es una portátil, use primero la página de la marca: sus drivers pueden estar adaptados.' }
 }
 if ($Breve) { return $fuentes }
 

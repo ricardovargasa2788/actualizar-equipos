@@ -65,6 +65,7 @@ if ($op.Juegos) {
 }
 
 if ($estado.Reiniciar) { $mensajes.Insert(0, 'Hay que reiniciar la PC para terminar de actualizar. Guarde su trabajo y reinicie cuando pueda.') }
+if ($estado.SinSoporte) { $mensajes.Add('Su versión de Windows ya no tiene soporte normal. Abra SOLO REVISAR para ver cómo actualizarla. Si tiene Windows 10 con ESU, ignore este aviso.') }
 if ($estado.Errores)   { $mensajes.Add("Algo no se pudo actualizar. Detalles: $($estado.Registro)") }
 if ($mensajes.Count) {
     # 64 = información, 4096 = encima de las demás ventanas. Espera hasta que la persona lo vea.

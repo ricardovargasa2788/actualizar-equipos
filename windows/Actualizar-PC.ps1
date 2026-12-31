@@ -54,13 +54,19 @@ try {
 
 # ---------- 1. Versión de Windows ----------
 Paso '1/6 Versión de Windows'
+$soporte = $null
 try {
     $cv     = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $build  = [int]$cv.CurrentBuildNumber
     $nombre = $(if ($build -ge 22000) { 'Windows 11' } else { 'Windows 10' })
     Write-Host "  $nombre $($cv.EditionID), versión $($cv.DisplayVersion) (compilación $build.$($cv.UBR))"
-    if ($build -lt 22000) { Aviso 'Windows 10 ya no recibe parches gratis para todos. Revise Configuración > Windows Update.' }
-    else { Ok "$nombre $($cv.DisplayVersion). Confirme que su versión tiene soporte: https://learn.microsoft.com/windows/release-health/" }
+    $soporte = & (Join-Path $PSScriptRoot 'Soporte-Windows.ps1') -Compilacion $build -Edicion $cv.EditionID
+    if ($soporte.Estado -eq 'bien') { Ok "$nombre $($cv.DisplayVersion): $($soporte.Texto)" }
+    else { Aviso "$nombre $($cv.DisplayVersion): $($soporte.Texto)" }
+    if ($soporte.Pasos.Count) {
+        Write-Host "`n  Qué hacer:" -ForegroundColor Yellow
+        for ($i = 0; $i -lt $soporte.Pasos.Count; $i++) { Write-Host "    $($i + 1). $($soporte.Pasos[$i])" }
+    }
 } catch { Falla "No se pudo leer la versión de Windows: $($_.Exception.Message)" }
 
 # ---------- 2. Antivirus ----------
@@ -199,7 +205,13 @@ else {
 Paso '6/6 Programas (navegadores, lectores PDF y otros)'
 $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
 if (-not $cmd) { Aviso 'winget no está instalado. Instale "Instalador de aplicación" desde Microsoft Store.' }
-elseif ($SoloRevisar) { & $cmd.Source upgrade --accept-source-agreements --disable-interactivity }
+elseif ($SoloRevisar) {
+    $salida = @(& $cmd.Source upgrade --accept-source-agreements --disable-interactivity)
+    $salida | Out-Host
+    # El texto de winget cambia con el idioma; la última columna, no.
+    $n = @($salida | Where-Object { $_ -match '\s(winget|msstore)\s*$' }).Count
+    if ($n) { Aviso "Programas con actualización: $n." } else { Ok 'Programas: winget no muestra actualizaciones pendientes.' }
+}
 else {
     & $cmd.Source upgrade --all --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
     if ($LASTEXITCODE -eq 0) { Ok 'Programas revisados con winget.' }
@@ -238,12 +250,15 @@ Stop-Transcript | Out-Null
 
 if ($Automatico) {
     # El aviso y las tiendas de juegos van en otra tarea, sin permisos de administrador.
-    @{ Reiniciar = $requiereReinicio; Errores = @($resumen | Where-Object { $_.StartsWith('[ERROR]') }).Count; Registro = $log } |
+    @{ Reiniciar = $requiereReinicio; Errores = @($resumen | Where-Object { $_.StartsWith('[ERROR]') }).Count; Registro = $log; SinSoporte = ($soporte.Estado -eq 'vencido') } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'estado.json') -Encoding UTF8
     Start-ScheduledTask -TaskName 'Actualizar equipo - avisos y juegos'
     exit 0
 }
 
+if ($soporte.Pagina -and (Read-Host "`nSu Windows necesita una versión más nueva. ¿Abrir la página de Microsoft para instalar Windows 11? Escriba S para sí (ENTER = no)") -match '^\s*[sS]') {
+    Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList $soporte.Pagina
+}
 # explorer.exe abre el navegador como usuario normal, no como administrador.
 if (-not $SoloRevisar -and $fuentes.Count -and (Read-Host "`nWindows Update no siempre tiene el driver más nuevo. ¿Abrir las páginas oficiales de su equipo? Escriba S para sí (ENTER = no)") -match '^\s*[sS]') {
     foreach ($f in $fuentes) { Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList $f.Url }

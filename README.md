@@ -25,6 +25,7 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 ## Qué gana
 
 - Un doble clic actualiza Windows, el antivirus, los drivers, Office y los programas, en vez de buscarlos uno por uno.
+- Sabe si su Windows todavía tiene soporte y qué hacer si no.
 - Al final ve qué se actualizó, qué falló y si falta reiniciar.
 - Puede dejarlo solo, cada semana en Windows o cada mes en Mac.
 - Sirve para ayudar a familiares que no saben de computación.
@@ -45,6 +46,18 @@ Windows puede mostrar un aviso porque el archivo viene de internet. Es normal, p
 Con **SOLO REVISAR.bat** se ve así:
 
 ![Revisión sin instalar nada](imagenes/solo-revisar.png)
+
+### ¿Su Windows todavía tiene soporte?
+
+El programa compara su versión con las fechas de Microsoft y le dice hasta cuándo recibe arreglos de seguridad. Si ya terminó, o faltan menos de 6 meses, le da los pasos para su caso:
+
+![Pasos para una versión sin soporte](imagenes/sin-soporte.png)
+
+- **Windows 11 viejo:** cómo pasar a la versión actual.
+- **Windows 10:** cómo pasar a Windows 11 o inscribirse en las actualizaciones extendidas (ESU).
+- **PC de una empresa:** le pide consultar a quien la administra.
+
+No cambia la versión de Windows por su cuenta: usted decide cuándo.
 
 ### Drivers
 
@@ -112,8 +125,10 @@ En Mac, el programa también **activa** el firewall y las actualizaciones autom�
 ## Problemas conocidos
 
 - **La versión de Mac no se ha probado en un equipo real.** Solo se revisó la sintaxis.
-- **Esta versión de Windows tampoco.** Se simplificó a partir de la original.
-- **Los drivers, la tarea semanal y los juegos se probaron con un Windows imitado** (`pruebas/`), no en una PC real.
+- **SOLO REVISAR** y la detección de drivers ya se probaron en una PC real con Windows 11 26H2.
+- La instalación de actualizaciones se probó con un Windows imitado (`pruebas/`). Todavía falta confirmarla en una PC real.
+- La tarea semanal y los juegos, igual.
+- Las fechas de soporte de Windows están en `windows/Soporte-Windows.ps1` y tienen fecha de revisión. Si Microsoft las cambia, descargue la versión nueva.
 - winget puede cerrar un programa abierto para actualizarlo.
 - Algunas aplicaciones, como las de Microsoft Store, se actualizan por su cuenta.
 
