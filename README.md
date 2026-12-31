@@ -4,6 +4,8 @@ Dos programas para que cualquier persona mantenga su computadora al día sin sab
 
 La mayoría de los ataques comunes aprovechan fallas que ya tienen solución. Instalarla a tiempo evita muchos problemas.
 
+Para revisar el antivirus y otras protecciones de Windows, use [revisar-seguridad](https://github.com/ricardovargasa2788/revisar-seguridad).
+
 | | Windows | Mac |
 | --- | --- | --- |
 | Sistema operativo | Sí | Sí. Si pide reinicio, la persona lo confirma |
