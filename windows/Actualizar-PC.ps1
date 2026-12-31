@@ -10,6 +10,7 @@
 #>
 param([switch]$SoloRevisar, [switch]$Automatico)
 
+$Version = '0.4.0'
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 
@@ -45,6 +46,8 @@ else {
     Write-Host '   Puede tardar entre 10 minutos y 1 hora.' -ForegroundColor White
 }
 Write-Host '==========================================================' -ForegroundColor White
+
+Write-Host "  Versión $Version. Las nuevas salen en github.com/ricardovargasa2788/actualizar-equipos/releases"
 
 # Evitar que la PC se suspenda mientras corre
 try {
