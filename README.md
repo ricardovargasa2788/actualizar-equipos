@@ -10,6 +10,7 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 | --- | --- | --- |
 | Sistema operativo | Sí | Sí. Si pide reinicio, la persona lo confirma |
 | Antivirus incluido | Actualiza definiciones | Actualiza XProtect |
+| Drivers | Los de Windows Update, y la página oficial de su marca y componentes | Vienen con macOS |
 | Office | Sí | Sí |
 | Otros programas | Con winget | Solo App Store y Homebrew |
 | Automático | Cada semana, opcional | Cada mes, opcional |
@@ -23,7 +24,7 @@ Para revisar el antivirus y otras protecciones de Windows, use [revisar-segurida
 
 ## Qué gana
 
-- Un doble clic actualiza Windows, el antivirus, Office y los programas, en vez de buscarlos uno por uno.
+- Un doble clic actualiza Windows, el antivirus, los drivers, Office y los programas, en vez de buscarlos uno por uno.
 - Al final ve qué se actualizó, qué falló y si falta reiniciar.
 - Puede dejarlo solo, cada semana en Windows o cada mes en Mac.
 - Sirve para ayudar a familiares que no saben de computación.
@@ -44,6 +45,22 @@ Windows puede mostrar un aviso porque el archivo viene de internet. Es normal, p
 Con **SOLO REVISAR.bat** se ve así:
 
 ![Revisión sin instalar nada](imagenes/solo-revisar.png)
+
+### Drivers
+
+![Marca, componentes, drivers instalados y páginas oficiales](imagenes/drivers.png)
+
+1. **ACTUALIZAR MI PC** instala los drivers recomendados de Windows Update. Los opcionales los pregunta.
+2. Luego detecta la marca y los componentes, y ofrece abrir sus páginas oficiales. Ahí, la herramienta del fabricante busca lo más nuevo para ese equipo.
+3. Para ver solo los drivers, abra **REVISAR DRIVERS.bat**. No instala nada.
+
+Reconoce Dell, HP, Lenovo, ASUS, Acer, MSI, Gigabyte, ASRock y Samsung, y componentes de NVIDIA, AMD e Intel.
+
+- **No descarga por su cuenta de las páginas de los fabricantes.** Un driver equivocado puede dejar la PC sin video o sin red, y cada fabricante tiene su propia forma de elegirlo.
+- **No toca la BIOS ni el firmware.** Solo avisa.
+- Intenta crear un punto de restauración antes de instalar.
+- Si un driver da problemas: **Administrador de dispositivos** → clic derecho en el dispositivo → **Propiedades** → **Controlador** → **Revertir al controlador anterior**.
+- La tarea semanal instala solo los recomendados.
 
 ### Que se actualice sola cada semana
 
@@ -96,7 +113,7 @@ En Mac, el programa también **activa** el firewall y las actualizaciones autom�
 
 - **La versión de Mac no se ha probado en un equipo real.** Solo se revisó la sintaxis.
 - **Esta versión de Windows tampoco.** Se simplificó a partir de la original.
-- **La tarea semanal y los juegos se probaron con un Windows imitado** (`pruebas/`), no en una PC real.
+- **Los drivers, la tarea semanal y los juegos se probaron con un Windows imitado** (`pruebas/`), no en una PC real.
 - winget puede cerrar un programa abierto para actualizarlo.
 - Algunas aplicaciones, como las de Microsoft Store, se actualizan por su cuenta.
 

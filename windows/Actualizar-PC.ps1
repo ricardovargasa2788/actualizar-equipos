@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
     Actualizar-PC.ps1
-    Actualiza Windows, el antivirus incluido, Office y las aplicaciones instaladas.
+    Actualiza Windows, el antivirus incluido, los drivers, Office y las aplicaciones instaladas.
     No usa módulos de terceros: solo componentes de Windows
     (API de Windows Update, Update-MpSignature, winget y el cliente de Office).
     Uso: doble clic en "ACTUALIZAR MI PC.bat", que pide permisos de administrador.
@@ -53,7 +53,7 @@ try {
 } catch { }
 
 # ---------- 1. Versión de Windows ----------
-Paso '1/5 Versión de Windows'
+Paso '1/6 Versión de Windows'
 try {
     $cv     = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $build  = [int]$cv.CurrentBuildNumber
@@ -64,7 +64,7 @@ try {
 } catch { Falla "No se pudo leer la versión de Windows: $($_.Exception.Message)" }
 
 # ---------- 2. Antivirus ----------
-Paso '2/5 Antivirus'
+Paso '2/6 Antivirus'
 try {
     if (Get-Command Update-MpSignature -ErrorAction SilentlyContinue) {
         if (-not $SoloRevisar) { Update-MpSignature -ErrorAction Stop }
@@ -75,7 +75,7 @@ try {
 } catch { Aviso "No se pudo revisar el antivirus de Windows (es normal si usa otro): $($_.Exception.Message)" }
 
 # ---------- 3. Windows Update ----------
-Paso '3/5 Actualizaciones de Windows (lo más largo)'
+Paso '3/6 Actualizaciones de Windows (lo más largo)'
 $requiereReinicio = $false
 try {
     $muId = '7971f918-a847-4430-9279-4a52d1efe18d'    # Microsoft Update: también otros productos de Microsoft
@@ -130,8 +130,61 @@ try {
     }
 } catch { Falla "Windows Update falló: $($_.Exception.Message). Use Configuración > Windows Update." }
 
-# ---------- 4. Office ----------
-Paso '4/5 Microsoft Office'
+# ---------- 4. Drivers ----------
+Paso '4/6 Drivers'
+$fuentes = @()
+try {
+    # Windows Update entrega drivers que el fabricante envía a Microsoft. Los opcionales pueden traer
+    # problemas en algunos equipos, así que se preguntan. El firmware y la BIOS nunca se tocan aquí.
+    if (-not $sesion) { throw 'Windows Update no está disponible' }
+    $buscador = $sesion.CreateUpdateSearcher()
+    $todos    = @($buscador.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'").Updates)
+    $firmware = @($todos | Where-Object { "$($_.DriverClass)" -match 'firmware' -or $_.Title -match 'firmware|\bBIOS\b' })
+    $normales = @($todos | Where-Object { $firmware -notcontains $_ -and -not $_.BrowseOnly })
+    $opcion   = @($todos | Where-Object { $firmware -notcontains $_ -and $_.BrowseOnly })
+    foreach ($u in $normales) { Write-Host "    - $($u.Title)" }
+    foreach ($u in $opcion)   { Write-Host "    - (opcional) $($u.Title)" }
+
+    if (-not $todos.Count) { Ok 'Windows Update no tiene drivers pendientes.' }
+    elseif ($SoloRevisar) { Aviso "Drivers pendientes en Windows Update: $($normales.Count) recomendado(s) y $($opcion.Count) opcional(es)." }
+    else {
+        $instalar = $normales
+        if ($opcion.Count) {
+            if ($Automatico) { Write-Host "  $($opcion.Count) opcional(es) sin instalar. Para elegirlos, abra ACTUALIZAR MI PC." }
+            elseif ((Read-Host '  Los opcionales sirven si algo falla. ¿Instalarlos también? Escriba S para sí (ENTER = no)') -match '^\s*[sS]') { $instalar = $normales + $opcion }
+        }
+        if ($instalar.Count) {
+            $instalador = $sesion.CreateUpdateInstaller()
+            if ($instalador.RebootRequiredBeforeInstallation) { $requiereReinicio = $true; Aviso 'Faltan drivers. Reinicie y ejecute este programa otra vez.' }
+            else {
+                try {
+                    Checkpoint-Computer -Description 'Antes de actualizar drivers' -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop -WarningAction Stop
+                    Ok 'Punto de restauración creado, por si un driver da problemas.'
+                } catch { Aviso 'No se creó un punto de restauración nuevo: está apagado o ya hubo uno en las últimas 24 horas.' }
+                $lista = New-Object -ComObject Microsoft.Update.UpdateColl
+                foreach ($u in $instalar) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; [void]$lista.Add($u) }
+                Write-Host "  Descargando e instalando $($lista.Count)... La pantalla puede parpadear o la red cortarse un momento."
+                $descarga = $sesion.CreateUpdateDownloader(); $descarga.Updates = $lista; [void]$descarga.Download()
+                $listos = New-Object -ComObject Microsoft.Update.UpdateColl
+                foreach ($u in $instalar) { if ($u.IsDownloaded) { [void]$listos.Add($u) } else { Falla "No se descargó el driver: $($u.Title)" } }
+                if ($listos.Count) {
+                    $instalador.Updates = $listos
+                    $res = $instalador.Install()
+                    for ($i = 0; $i -lt $listos.Count; $i++) {
+                        $codigo = $res.GetUpdateResult($i).ResultCode; $titulo = $listos.Item($i).Title
+                        if ($codigo -eq 2 -or $codigo -eq 3) { Ok "Driver instalado: $titulo" } else { Falla "Falló el driver: $titulo (código $codigo)" }
+                    }
+                    if ($res.RebootRequired) { $requiereReinicio = $true }
+                }
+            }
+        } elseif ($opcion.Count) { Ok 'No hay drivers recomendados pendientes, solo opcionales.' }
+    }
+    if ($firmware.Count) { Aviso "Hay $($firmware.Count) actualización(es) de BIOS o firmware. No se instalan aquí: hágalo desde Windows Update, con el cargador conectado y su respaldo." }
+} catch { Aviso "No se pudieron revisar los drivers en Windows Update: $($_.Exception.Message)" }
+try { $fuentes = @(& (Join-Path $PSScriptRoot 'Revisar-Drivers.ps1') -Breve) } catch { Aviso "No se pudieron detectar los componentes: $($_.Exception.Message)" }
+
+# ---------- 5. Office ----------
+Paso '5/6 Microsoft Office'
 $c2r = Join-Path $env:CommonProgramFiles 'microsoft shared\ClickToRun\OfficeC2RClient.exe'
 if (-not (Test-Path -LiteralPath $c2r)) { Write-Host '  No está instalado o usa la versión de la Tienda. Se omite.' }
 elseif ($SoloRevisar) { Write-Host '  Está instalado. Se actualiza al correr sin -SoloRevisar.' }
@@ -142,8 +195,8 @@ else {
     } catch { Aviso "No se pudo iniciar la actualización de Office: $($_.Exception.Message)" }
 }
 
-# ---------- 5. Programas ----------
-Paso '5/5 Programas (navegadores, lectores PDF y otros)'
+# ---------- 6. Programas ----------
+Paso '6/6 Programas (navegadores, lectores PDF y otros)'
 $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
 if (-not $cmd) { Aviso 'winget no está instalado. Instale "Instalador de aplicación" desde Microsoft Store.' }
 elseif ($SoloRevisar) { & $cmd.Source upgrade --accept-source-agreements --disable-interactivity }
@@ -189,6 +242,11 @@ if ($Automatico) {
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'estado.json') -Encoding UTF8
     Start-ScheduledTask -TaskName 'Actualizar equipo - avisos y juegos'
     exit 0
+}
+
+# explorer.exe abre el navegador como usuario normal, no como administrador.
+if (-not $SoloRevisar -and $fuentes.Count -and (Read-Host "`nWindows Update no siempre tiene el driver más nuevo. ¿Abrir las páginas oficiales de su equipo? Escriba S para sí (ENTER = no)") -match '^\s*[sS]') {
+    foreach ($f in $fuentes) { Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList $f.Url }
 }
 
 if ($requiereReinicio) {

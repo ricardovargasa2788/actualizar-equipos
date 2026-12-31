@@ -44,7 +44,7 @@ try {
     }
 
     Write-Host "`nACTUALIZAR ESTA PC CADA SEMANA`n" -ForegroundColor Cyan
-    Write-Host '- Actualiza Windows, el antivirus, Office y los programas.'
+    Write-Host '- Actualiza Windows, el antivirus, los drivers recomendados, Office y los programas.'
     Write-Host '- Nunca reinicia sola: le avisa si hace falta.'
     Write-Host '- Puede cerrar un programa abierto para actualizarlo. Elija una hora en que no la use.'
 
@@ -64,7 +64,7 @@ try {
 
     Quitar-Tareas
     $null = New-Item -ItemType Directory -Path $Destino -Force
-    foreach ($f in 'Actualizar-PC.ps1', 'Avisos-y-Juegos.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $Destino -Force }
+    foreach ($f in 'Actualizar-PC.ps1', 'Revisar-Drivers.ps1', 'Avisos-y-Juegos.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $Destino -Force }
     @{ Juegos = $juegos; MinimoGB = 50 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destino 'opciones.json') -Encoding UTF8
 
     $ps   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
