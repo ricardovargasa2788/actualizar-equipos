@@ -10,7 +10,7 @@
 #>
 param([switch]$SoloRevisar, [switch]$Automatico)
 
-$Version = '0.4.0'
+$Version = '0.5.0'
 $ErrorActionPreference = 'Continue'
 $ProgressPreference    = 'SilentlyContinue'
 

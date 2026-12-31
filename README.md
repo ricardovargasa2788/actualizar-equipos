@@ -82,6 +82,14 @@ Reconoce Dell, HP, Lenovo, ASUS, Acer, MSI, Gigabyte, ASRock y Samsung, y compon
 1. Doble clic en **ACTIVAR CADA SEMANA.bat** y responda **Sí** al permiso.
 2. Elija el día y la hora. Con **ENTER** queda el domingo a las 10 de la mañana.
 3. Diga si quiere incluir juegos.
+4. Si ya hay otras tareas que actualizan o cambian ajustes de Windows, las muestra y pregunta por cada una: **dejarla** (ENTER), **desactivarla** (D) o **eliminarla** (E).
+
+Sobre esas otras tareas:
+
+- No muestra las de Windows ni las que usan por dentro programas como Chrome o Adobe para actualizarse. Déjelas: también mantienen segura la PC.
+- **Mejor desactivar que eliminar:** se puede volver a activar en el Programador de tareas.
+- Antes de eliminar, guarda una copia en la carpeta **Tareas eliminadas** del Escritorio. Para devolverla: Programador de tareas → **Importar tarea**.
+- Las reconoce por lo que ejecutan. Puede no ver alguna o señalar una que no estorba. Si no sabe qué es, déjela.
 
 Qué hace:
 

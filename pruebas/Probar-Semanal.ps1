@@ -9,12 +9,14 @@ function Comprobar($que, $bien) { if ($bien) { "ok     $que" } else { $global:Fa
 $env:ProgramFiles = Join-Path $tmp 'pf'; ${env:ProgramFiles(x86)} = 'C:\x86'; $env:ProgramData = Join-Path $tmp 'pd'
 $env:SystemRoot = 'C:\Windows'; $env:CommonProgramFiles = Join-Path $tmp 'cpf'; $env:SystemDrive = 'C:'; $env:USERDOMAIN = 'PC'; $env:USERNAME = 'ana'
 $global:W = $null
-function Nuevo { $global:W = @{ Resp = [Collections.Queue]::new(); Tareas = @{}; Inicios = @(); Abiertos = @(); Popup = $null; Dueno = 'ana'; Libre = 500GB; Corriendo = @(); Hay = @(); Vdf = ''; Wmi = 0; Reinicio = $false; Llamo = @() } }
+function Nuevo { $global:W = @{ Resp = [Collections.Queue]::new(); Tareas = @{}; Inicios = @(); Abiertos = @(); Popup = $null; Dueno = 'ana'; Libre = 500GB; Corriendo = @(); Hay = @(); Vdf = ''; Wmi = 0; Reinicio = $false; Llamo = @(); Otras = @(); Cambio = @(); SinCopia = $false } }
 
 # --- Windows imitado ---
 function Read-Host($t) { if ($W.Resp.Count) { $W.Resp.Dequeue() } else { '' } }
-function Get-ScheduledTask($TaskName) { $W.Tareas[$TaskName] }
-function Unregister-ScheduledTask($TaskName, [switch]$Confirm) { $W.Tareas.Remove($TaskName) }
+function Get-ScheduledTask($TaskName) { if ($TaskName) { $W.Tareas[$TaskName] } else { $W.Otras } }
+function Disable-ScheduledTask($TaskName, $TaskPath) { $W.Cambio += "D $TaskName" }
+function Export-ScheduledTask($TaskName, $TaskPath) { if ($W.SinCopia) { throw 'sin acceso' }; '<Task>' + ('x' * 100) + '</Task>' }
+function Unregister-ScheduledTask($TaskName, $TaskPath, [switch]$Confirm) { if ($TaskPath) { $W.Cambio += "E $TaskName" } else { $W.Tareas.Remove($TaskName) } }
 function New-ScheduledTaskAction($Execute, $Argument) { @{ Exe = $Execute; Arg = $Argument } }
 function New-ScheduledTaskTrigger([switch]$Weekly, $DaysOfWeek, $At) { @{ Dia = $DaysOfWeek; Hora = $At } }
 function New-ScheduledTaskSettingsSet([switch]$StartWhenAvailable, [switch]$DontStopIfGoingOnBatteries, [switch]$AllowStartIfOnBatteries, [switch]$RunOnlyIfNetworkAvailable, $MultipleInstances, $ExecutionTimeLimit) { @{ Tarde = [bool]$StartWhenAvailable } }
@@ -41,8 +43,9 @@ function Test-Path { param([Parameter(Position = 0)]$Path, $LiteralPath)
     Microsoft.PowerShell.Management\Test-Path -LiteralPath $p }
 function Get-Content { param($LiteralPath, [switch]$Raw, $Encoding) if ($LiteralPath -like '*.vdf') { return $W.Vdf }; Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw }
 function Split-Path { param([Parameter(Position = 0)]$Path) if ($Path -match '^[a-z]:\\') { return $Path.Substring(0, $Path.LastIndexOf('\')) }; Microsoft.PowerShell.Management\Split-Path $Path }
-function Join-Path { param([Parameter(Position = 0)]$Path, [Parameter(Position = 1)]$ChildPath) if ($Path -match '^[a-z]:') { return "$Path\$ChildPath" }; Microsoft.PowerShell.Management\Join-Path $Path $ChildPath }
-function New-Object { param($ComObject)
+function Join-Path { param([Parameter(Position = 0)]$Path, [Parameter(Position = 1)]$ChildPath) if (-not $Path) { $Path = "$tmp/escritorio" }; if ($Path -match '^[a-z]:') { return "$Path\$ChildPath" }; Microsoft.PowerShell.Management\Join-Path $Path $ChildPath }
+function New-Object { param($ComObject, [Parameter(Position = 0)]$T, [Parameter(Position = 1)]$A)
+    if ($T -eq 'byte[]') { return , ([byte[]]::new([int]$A[0])) }
     $o = [pscustomobject]@{ Tipo = $ComObject }
     if ($ComObject -eq 'WScript.Shell') { $o | Add-Member ScriptMethod Popup { param($t) $W.Popup = $t } ; return $o }
     throw 'Windows Update imitado' }
@@ -61,6 +64,26 @@ try {
     Comprobar 'Con juegos y primera vez ahora' ((Get-Content (Join-Path $dest 'opciones.json') | ConvertFrom-Json).Juegos -and $W.Inicios -contains $pc)
     Nuevo; $W.Dueno = 'otro'; & $prog 6>$null
     Comprobar 'Se detiene si la sesión es de otra cuenta' ($LASTEXITCODE -eq 1 -and -not $W.Tareas.Count)
+
+    # --- Otras tareas ---
+    function Otra($n, $exe, $arg, $ruta = '\', $estado = 'Ready') { [pscustomobject]@{ TaskName = $n; TaskPath = $ruta; State = $estado; Actions = @([pscustomobject]@{ Execute = $exe; Arguments = $arg }) } }
+    $null = New-Item -ItemType Directory $tmp -Force
+    'choco upgrade all -y' | Set-Content "$tmp/semanal.ps1"; 'Copy-Item a b' | Set-Content "$tmp/respaldo.ps1"
+    $lote = @((Otra 'Mi winget' 'cmd.exe' '/c winget upgrade --all'), (Otra 'Choco' 'powershell.exe' "-File `"$tmp/semanal.ps1`""), (Otra 'Defender' 'powershell.exe' '-Command Set-MpPreference -PUAProtection 1'),
+        (Otra 'Respaldo' 'powershell.exe' "-File $tmp/respaldo.ps1"), (Otra 'GoogleUpdate' 'C:\g\updater.exe' '--wake'), (Otra 'DelSistema' 'UsoClient.exe' 'StartScan' '\Microsoft\Windows\UpdateOrchestrator\'), (Otra 'YaInactiva' 'winget.exe' 'upgrade --all' '\' 'Disabled'))
+    Nuevo; $W.Otras = $lote; $s = & $prog *>&1 | Out-String -Width 300
+    Comprobar 'Encuentra 3: por comando, por script y de ajustes' ($s -like '*Encontré 3.*' -and $s -like '*\Mi winget*' -and $s -like '*\Choco*' -and $s -like '*cambia ajustes de Windows*')
+    Comprobar 'Ignora respaldo, Google, Windows y desactivadas' ($s -notlike '*Respaldo*' -and $s -notlike '*GoogleUpdate*' -and $s -notlike '*DelSistema*' -and $s -notlike '*YaInactiva*')
+    Comprobar 'Con ENTER no toca ninguna y activa la nueva' (-not $W.Cambio -and $W.Tareas[$pc])
+    Nuevo; $W.Otras = $lote; '', '', '', 'd', 'e', '' | ForEach-Object { $W.Resp.Enqueue($_) }; $s = & $prog *>&1 | Out-String -Width 300
+    Comprobar 'Desactiva una, elimina otra y deja la tercera' (($W.Cambio -join ',') -eq 'D Mi winget,E Choco')
+    Comprobar 'Guarda copia de la eliminada' ((Get-ChildItem $tmp -Recurse -Filter 'Choco.xml').Length -gt 50)
+    $W.Otras = @(); $W.Resp.Clear(); & $prog 6>$null; $s = & $prog -Quitar *>&1 | Out-String -Width 300
+    Comprobar 'Al quitar recuerda la desactivada, aun tras repetir' ($s -like '*siguen desactivadas*\Mi winget*')
+    Nuevo; $W.Otras = @($lote[0]); $W.SinCopia = $true; '', '', '', 'e' | ForEach-Object { $W.Resp.Enqueue($_) }; $s = & $prog *>&1 | Out-String -Width 300
+    Comprobar 'Si no puede guardar copia, no elimina' (-not $W.Cambio -and $s -like '*No se cambió*')
+
+    Nuevo; '', '', 's' | ForEach-Object { $W.Resp.Enqueue($_) }; & $prog 6>$null   # deja los juegos activados para lo que sigue
 
     # --- Corrida semanal ---
     $src = [IO.File]::ReadAllText((Join-Path $dest 'Actualizar-PC.ps1'))

@@ -26,11 +26,70 @@ function Quitar-Tareas {
     }
 }
 
+# Qué buscar en otras tareas, en su comando y en el script que abren
+$Actualiza = 'winget(\.exe)?["'']?\s+(upgrade|update)\b', '\bchoco(\.exe)?["'']?\s+(upgrade|update)\b', '\bscoop\s+update\b', 'PSWindowsUpdate|(Install|Get)-WindowsUpdate|Microsoft\.Update\.Session',
+    '\b(UsoClient|wuauclt)\b', 'Winget-AutoUpdate|UniGetUI|WingetUI|PatchMyPC', 'Update-MpSignature|OfficeC2RClient'
+$Configura = '(Set|Add|Remove)-MpPreference', 'Set-NetFirewallProfile|netsh(\.exe)?\s+advfirewall', '\bpowercfg\b', '\breg(\.exe)?\s+(add|delete|import)\b', '\b(Set|New)-ItemProperty\b[^\r\n]*HK(LM|CU)', '\bSet-Service\b|\bsc(\.exe)?\s+config\b'
+
+function Leer-Inicio([string]$Ruta) {
+    # Solo el primer mega: basta para reconocerlo y hay scripts enormes.
+    try {
+        $f = [IO.File]::Open($Ruta, 'Open', 'Read', 'ReadWrite')
+        try { $b = New-Object byte[] ([Math]::Min($f.Length, 1MB)); $n = $f.Read($b, 0, $b.Length); return [Text.Encoding]::UTF8.GetString($b, 0, $n) } finally { $f.Dispose() }
+    } catch { return '' }
+}
+function Buscar-Otras {
+    foreach ($x in @(Get-ScheduledTask -ErrorAction SilentlyContinue)) {
+        # Las de Windows no se tocan. Tampoco las propias ni las ya desactivadas.
+        if ($x.TaskPath -like '\Microsoft\*' -or $x.TaskName -in $Tarea, $Avisos -or "$($x.State)" -eq 'Disabled') { continue }
+        $comando = (@($x.Actions) | Where-Object { $_.Execute } | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -join ' ; '
+        if (-not $comando) { continue }
+        $texto = $comando
+        foreach ($m in [regex]::Matches([Environment]::ExpandEnvironmentVariables($comando), '(?i)"([^"]+\.(?:ps1|bat|cmd|vbs))"|([^\s"'']+\.(?:ps1|bat|cmd|vbs))\b')) {
+            $texto += "`n" + (Leer-Inicio $(if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }))
+        }
+        $a = [bool]($Actualiza | Where-Object { $texto -match $_ }); $c = [bool]($Configura | Where-Object { $texto -match $_ })
+        if ($a -or $c) { [pscustomobject]@{ Tarea = $x; Comando = $comando; Hace = $(if ($a -and $c) { 'actualiza y cambia ajustes' } elseif ($a) { 'actualiza' } else { 'cambia ajustes de Windows' }) } }
+    }
+}
+function Resolver-Otras {
+    # Devuelve los nombres de las que quedaron desactivadas.
+    $otras = @(Buscar-Otras)
+    if (-not $otras.Count) { Write-Host "`nNo encontré otras tareas que actualicen o cambien ajustes." -ForegroundColor Green; return }
+    Write-Host "`nOTRAS TAREAS PROGRAMADAS" -ForegroundColor Cyan
+    Write-Host "Encontré $($otras.Count). Si dos tareas actualizan lo mismo, pueden estorbarse."
+    Write-Host 'Si no sabe qué es una, o la puso su empresa, déjela.'
+    foreach ($o in $otras) {
+        $n = "$($o.Tarea.TaskPath)$($o.Tarea.TaskName)"
+        Write-Host "`n  $n" -ForegroundColor Yellow
+        Write-Host "    Parece que $($o.Hace)."
+        Write-Host "    Ejecuta: $($o.Comando.Substring(0, [Math]::Min(200, $o.Comando.Length)))"
+        $que = (Read-Host '    D = desactivar (se puede volver a activar), E = eliminar, ENTER = dejarla').Trim()
+        $id = @{ TaskName = $o.Tarea.TaskName; TaskPath = $o.Tarea.TaskPath }
+        try {
+            if ($que -match '^[dD]') { $null = Disable-ScheduledTask @id; Write-Host '    Desactivada.' -ForegroundColor Green; $n }
+            elseif ($que -match '^[eE]') {
+                # Sin copia no se elimina.
+                $dir = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Tareas eliminadas'
+                $null = New-Item -ItemType Directory -Path $dir -Force
+                $xml = Join-Path $dir ((($n.Trim('\') -replace '[\\/:*?"<>|]', '_')) + '.xml')
+                Export-ScheduledTask @id | Set-Content -LiteralPath $xml -Encoding Unicode
+                if (-not (Test-Path -LiteralPath $xml) -or (Get-Item -LiteralPath $xml).Length -lt 50) { throw 'no se pudo guardar la copia' }
+                Unregister-ScheduledTask @id -Confirm:$false
+                Write-Host "    Eliminada. Copia: $xml" -ForegroundColor Green
+            } else { Write-Host '    Se queda como está.' }
+        } catch { Write-Host "    No se cambió: $($_.Exception.Message)" -ForegroundColor Red }
+    }
+}
+
 try {
+    $op = Join-Path $Destino 'opciones.json'
+    $apagadas = @(); if (Test-Path -LiteralPath $op) { try { $apagadas = @((Get-Content -LiteralPath $op -Raw -Encoding UTF8 | ConvertFrom-Json).Desactivadas | Where-Object { $_ }) } catch { } }
     if ($Quitar) {
         Quitar-Tareas
         if (Test-Path -LiteralPath $Destino) { Remove-Item -LiteralPath $Destino -Recurse -Force }
-        Salir 'Listo. La PC ya no se actualiza sola con este programa.' 'Green' 0
+        $nota = $(if ($apagadas.Count) { "`nEstas tareas siguen desactivadas. Si las quiere de vuelta, actívelas en el Programador de tareas:`n  " + ($apagadas -join "`n  ") })
+        Salir "Listo. La PC ya no se actualiza sola con este programa.$nota" 'Green' 0
     }
 
     # Si se escribió la clave de otra cuenta, la tarea quedaría en la cuenta equivocada.
@@ -62,10 +121,12 @@ try {
     Write-Host 'Pueden descargar muchos GB. Las tiendas quedan abiertas.'
     $juegos = (Read-Host '¿Incluir juegos? Escriba S para sí (ENTER = no)') -match '^\s*[sS]'
 
+    $apagadas = @(@($apagadas) + @(Resolver-Otras) | Where-Object { $_ } | Select-Object -Unique)
+
     Quitar-Tareas
     $null = New-Item -ItemType Directory -Path $Destino -Force
     foreach ($f in 'Actualizar-PC.ps1', 'Soporte-Windows.ps1', 'Revisar-Drivers.ps1', 'Avisos-y-Juegos.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $Destino -Force }
-    @{ Juegos = $juegos; MinimoGB = 50 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destino 'opciones.json') -Encoding UTF8
+    @{ Juegos = $juegos; MinimoGB = 50; Desactivadas = $apagadas } | ConvertTo-Json | Set-Content -LiteralPath $op -Encoding UTF8
 
     $ps   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $base = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"'
